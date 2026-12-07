@@ -1,0 +1,6 @@
+1. Extract the GolfParser folder.
+2. Open GolfParser.sln in Visual Studio 2022.
+3. Set GolfParser.Api as Startup Project if it is not selected automatically.
+4. Check backend/GolfParser.Api/appsettings.json and update SQL Server connection string.
+5. Start the backend with F5.
+6. In a terminal, open frontend and run: npm install && npm run dev
