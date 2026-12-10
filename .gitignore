@@ -7,3 +7,31 @@ dist/
 
 **/secrets.json
 **/appsettings.*.json
+# Secrets and local configuration
+*.pubxml.user
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+
+# Build artifacts
+bin/
+obj/
+node_modules/
+dist/
+.vs/
+
+# Local Visual Studio settings
+*.csproj.user
+*.suo
+.vscode/
+
+# Local .NET configuration
+.config/
+
+# Publish profiles and credentials
+**/PublishProfiles/
+
+# TypeScript build cache
+*.tsbuildinfo
+

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, ArrowDownToLine, Calculator, CircleHelp, FileSpreadsheet, Flag, Link2, Loader2, Plus, RefreshCw, Trophy, Upload, Users, Sun, Moon, LogOut } from "lucide-react";
+import { Activity, ArrowDownToLine, Calculator, CircleHelp, FileSpreadsheet, Flag, Link2, Loader2, Plus, RefreshCw, Trophy, Upload, Users, Sun, Moon, LogOut, Trash2 } from "lucide-react";
 
 const API = import.meta.env.VITE_API_BASE_URL || "http://localhost:5080/api";
 type Tournament = { id:number; name:string; source:string; sourceUrl:string; status:string; isPlayoff:boolean; playerCount:number; createdAtUtc:string };
@@ -128,6 +128,17 @@ export default function App() {
     await apiFetch(`${API}/tournaments/${selected}/playoff`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({isPlayoff:value})});
     await openTournament(selected);
   }
+  async function deleteTournament(e:React.MouseEvent,id:number,tournamentName:string) {
+    e.stopPropagation();
+    if(!window.confirm(`Remove "${tournamentName}" from your Library? This also deletes its imported player data.`)) return;
+    try {
+      const response=await apiFetch(`${API}/tournaments/${id}`,{method:"DELETE"});
+      if(!response.ok) throw new Error("Could not delete this tournament.");
+      if(selected===id){setSelected(null);setDetail(null);setCalc(null);}
+      setMessage(`Removed ${tournamentName} from Library.`);
+      await load();
+    } catch(error:any) { setMessage(error.message||"Delete failed."); }
+  }
   const players:Player[]=detail?.players||[];
   return <div className="shell">
     <aside className="sidebar">
@@ -135,7 +146,7 @@ export default function App() {
       <div className="navLabel">WORKSPACE</div>
       <button className="nav active"><Activity size={17}/> Tournament analysis</button>
       <div className="navLabel">LIBRARY</div>
-      <div className="tournamentList">{tournaments.map(t=><button key={t.id} className={`tournamentLink ${selected===t.id?"chosen":""}`} onClick={()=>openTournament(t.id)}><Trophy size={15}/><span>{t.name}</span></button>)}</div>
+      <div className="tournamentList">{tournaments.map(t=><div key={t.id} className={`tournamentItem ${selected===t.id?"chosen":""}`}><button className={`tournamentLink ${selected===t.id?"chosen":""}`} onClick={()=>openTournament(t.id)} title={t.name}><Trophy size={15}/><span>{t.name}</span></button><button className="removeTournament" title={`Remove ${t.name}`} aria-label={`Remove ${t.name}`} onClick={e=>deleteTournament(e,t.id,t.name)}><Trash2 size={14}/></button></div>)}</div>
       <div className="sidebarBottom"><CircleHelp size={16}/> <span>Golf Parser MVP</span></div>
     </aside>
     <main className="main">
@@ -178,7 +189,7 @@ export default function App() {
           <div className="tournamentHeader"><div><div className="eyebrow">{detail.source} · {detail.status}</div><h2>{detail.name}</h2><a href={detail.sourceUrl} target="_blank" rel="noreferrer">{detail.sourceUrl}</a></div><div className="headerActions"><label className="uploadBtn"><Upload size={16}/> Import CSV<input type="file" accept=".csv,text/csv" hidden onChange={e=>uploadCsv(e.target.files?.[0])}/></label><button className="outline" onClick={()=>openTournament(selected)}><RefreshCw size={15}/> Recalculate</button></div></div>
           <div className="stats">
             <div className="stat"><Users/><span>PLAYERS</span><b>{players.length}</b></div>
-            <div className="stat"><Calculator/><span>MARKETS</span><b>15</b></div>
+            <div className="stat"><Calculator/><span>MARKETS</span><b>19</b></div>
             <div className="stat"><Trophy/><span>WINNER</span><b>{calc?.leaderAfterEveryRoundAndWinner?.Winner?.map((p:any)=>p.name).join(", ")||"—"}</b></div>
             <div className="stat playoff"><Flag/><span>PLAY-OFF</span><label><input type="checkbox" checked={!!detail.isPlayoff} onChange={e=>togglePlayoff(e.target.checked)}/> {detail.isPlayoff?"Yes":"No"}</label></div>
           </div>
@@ -195,7 +206,9 @@ function Markets({calc}: {calc:any}) {
   if(!calc)return <div className="empty">Import a completed leaderboard to calculate markets.</div>;
   const sections = [
     ["Leader after rounds", <div className="roundGrid">{calc.leaderAfterRounds?.map((r:any)=><div className="round" key={r.round}><span>AFTER ROUND {r.round}</span>{r.leaders.map((p:any)=><b key={p.name}>{p.name}</b>)}</div>)}</div>],
-    ["Top finish", <div className="marketGrid">{[5,10,20,30].map(n=><div className="market" key={n}><b>TOP {n}</b>{calc.topFinishes?.[`top${n}`]?.qualifiedPlayers?.map((p:any)=><div className="marketRow" key={p.name}><span>{p.place}. {p.name}</span><strong>{p.coefficient.toFixed(2)}</strong></div>)}</div>)}</div>],
+    ["Top finish", <div className="marketGrid">{[5,10,20,30].map(n=><div className="market" key={n}><b>TOURNAMENT TOP {n}</b>{calc.topFinishes?.[`top${n}`]?.qualifiedPlayers?.map((p:any)=><div className="marketRow" key={p.name}><span>{p.place}. {p.name}</span><strong>{p.coefficient.toFixed(2)}</strong></div>)}</div>)}</div>],
+    ["First round top finish", <div className="marketGrid">{[5,10,20].map(n=><div className="market" key={n}><b>ROUND 1 · TOP {n}</b>{calc.firstRoundTopFinishes?.[`top${n}`]?.qualifiedPlayers?.length?calc.firstRoundTopFinishes[`top${n}`].qualifiedPlayers.map((p:any)=><div className="marketRow" key={p.name}><span>{p.place}. {p.name}</span><strong>{p.coefficient.toFixed(2)}</strong></div>):<small>No Round 1 scores available</small>}</div>)}</div>],
+    ["Make / Miss Cut", <div className="marketGrid"><div className="market"><b>MADE CUT · {calc.cut?.madeCutCount??0}</b>{calc.cut?.madeCut?.length?calc.cut.madeCut.map((p:any)=><div className="marketRow" key={p.name}><span>{p.position??"—"}. {p.name}</span><strong>{p.total??p.status}</strong></div>):<small>No confirmed made-cut players</small>}</div><div className="market"><b>MISSED CUT · {calc.cut?.missedCutCount??0}</b>{calc.cut?.missedCut?.length?calc.cut.missedCut.map((p:any)=><div className="marketRow" key={p.name}><span>{p.position??"—"}. {p.name}</span><strong>{p.total??p.status}</strong></div>):<small>No missed-cut players identified</small>}</div></div>],
     ["Nationality leaders", <div className="marketGrid">{Object.entries(calc.nationalityLeaders||{}).map(([key,val]:any)=><div className="market" key={key}><b>{key.replace(/([A-Z])/g," $1").toUpperCase()}</b>{val.players?.length?val.players.map((p:any)=><div className="marketRow" key={p.name}><span>{p.name}</span><strong>{p.total}</strong></div>):<small>No eligible players</small>}</div>)}</div>],
     ["Winner & margin", <div className="marketGrid"><div className="market"><b>DUAL FORECAST</b>{calc.dualForecast?.map((p:any,i:number)=><div className="marketRow" key={i}><span>{p.winner} + {p.second}</span><strong>Pair</strong></div>)}</div><div className="market"><b>WINNING MARGIN</b><h2>{calc.winningMargin}</h2><small>Stroke difference or playoff result</small></div><div className="market"><b>WINNER NATIONALITY</b>{calc.nationalityOfWinner?.map((p:any)=><div className="marketRow" key={p.name}><span>{p.name}</span><strong>{p.country}</strong></div>)}</div></div>]
   ];

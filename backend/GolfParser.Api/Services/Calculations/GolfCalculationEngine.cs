@@ -16,6 +16,7 @@ public class GolfCalculationEngine
     public object Calculate(Tournament tournament)
     {
         var players = tournament.Players.Where(IsClassified).ToList();
+        var round1Players = tournament.Players.Where(p => p.Round1.HasValue).ToList();
         var rounds = Enumerable.Range(1, 4).Select(r => new
         {
             Round = r,
@@ -48,11 +49,18 @@ public class GolfCalculationEngine
             },
             topFinishes = new
             {
-                Top5 = TopFinish(players, 5),
-                Top10 = TopFinish(players, 10),
-                Top20 = TopFinish(players, 20),
-                Top30 = TopFinish(players, 30)
+                Top5 = TopFinish(players, 5, p => p.Total),
+                Top10 = TopFinish(players, 10, p => p.Total),
+                Top20 = TopFinish(players, 20, p => p.Total),
+                Top30 = TopFinish(players, 30, p => p.Total)
             },
+            firstRoundTopFinishes = new
+            {
+                Top5 = TopFinish(round1Players, 5, p => p.Round1),
+                Top10 = TopFinish(round1Players, 10, p => p.Round1),
+                Top20 = TopFinish(round1Players, 20, p => p.Round1)
+            },
+            cut = CutMarket(tournament.Players),
             toBePlayOff = tournament.IsPlayoff ? "Yes" : "No",
             nationalityOfWinner = winners.Select(p => new { p.Name, Country = Country(p) }),
             nationalityLeaders = new
@@ -82,10 +90,11 @@ public class GolfCalculationEngine
         return scored.Where(x => x.Score == min).Select(x => x.Player);
     }
 
-    private static object TopFinish(List<GolfPlayer> players, int cutoff)
+    private static object TopFinish(List<GolfPlayer> players, int cutoff, Func<GolfPlayer, int?> scoreSelector)
     {
-        var ordered = players.OrderBy(p => p.Total).ToList();
-        var groups = ordered.GroupBy(p => p.Total!.Value).ToList();
+        var ordered = players.Where(p => scoreSelector(p).HasValue)
+            .OrderBy(p => scoreSelector(p)!.Value).ToList();
+        var groups = ordered.GroupBy(p => scoreSelector(p)!.Value).ToList();
         var result = new List<object>();
         var rank = 1;
         foreach (var group in groups)
@@ -106,10 +115,35 @@ public class GolfCalculationEngine
             // Example: six players tied from 2nd through 7th in Top 5 => 6 / 4 = 1.5.
             // Six players tied exactly at 5th => 6 / 1 = 6.
             foreach (var p in tied)
-                result.Add(new { p.Name, Place = rank, Coefficient = Math.Round(coefficient, 4), p.Total, p.CountryCode });
+                result.Add(new { p.Name, Place = rank, Coefficient = Math.Round(coefficient, 4), Score = scoreSelector(p), p.CountryCode });
             rank += tied.Count;
         }
         return new { Cutoff = cutoff, QualifiedPlayers = result };
+    }
+
+
+    private static object CutMarket(List<GolfPlayer> allPlayers)
+    {
+        var made = allPlayers.Where(p =>
+            !new[] { "WD", "DQ", "DNS", "CUT" }.Contains(p.Status.Trim().ToUpperInvariant()) &&
+            (p.Round2.HasValue || p.Round3.HasValue || p.Round4.HasValue ||
+             p.Status.Trim().Equals("MDF", StringComparison.OrdinalIgnoreCase) ||
+             p.Status.Contains("MAKE", StringComparison.OrdinalIgnoreCase) ||
+             p.Status.Contains("MADE", StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(p => p.Total ?? int.MaxValue).ToList();
+        var missed = allPlayers.Where(p =>
+            p.Status.Trim().Equals("CUT", StringComparison.OrdinalIgnoreCase) ||
+            p.Status.Contains("MISS CUT", StringComparison.OrdinalIgnoreCase) ||
+            p.Status.Contains("MISSED CUT", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(p => p.Position ?? int.MaxValue).ToList();
+        return new
+        {
+            MadeCut = made.Select(p => new { p.Name, p.CountryCode, p.Status, p.Total, p.Position }).ToList(),
+            MissedCut = missed.Select(p => new { p.Name, p.CountryCode, p.Status, p.Total, p.Position }).ToList(),
+            MadeCutCount = made.Count,
+            MissedCutCount = missed.Count,
+            Note = "Cut results are based on the imported player status and available round scores."
+        };
     }
 
     private static object RegionalLeaders(List<GolfPlayer> players, HashSet<string> region)

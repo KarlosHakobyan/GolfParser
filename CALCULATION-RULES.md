@@ -15,3 +15,9 @@
 15. Winning Margin: "PlayOff" when IsPlayoff is true; otherwise second-lowest distinct total minus winning total, in strokes.
 
 Important: Region country-code sets are starter defaults and should be reviewed/configured for the tournament's market definition. Country code should be ISO-3 where possible.
+
+## Additional markets
+
+- **First Round TOP 5 / 10 / 20**: rank players by Round 1 score (lowest score first) and apply the same dead-heat coefficient rule used by tournament Top Finishes. Tied players are all shown, including ties that cross the qualifying cutoff.
+- **Make / Miss Cut**: uses the imported leaderboard status and round data. `CUT` / `MISS CUT` players are listed as Missed Cut. Players with a Round 2 or later score (and `MDF`, meaning made cut but did not finish) are listed as Made Cut. Withdrawn, disqualified and did-not-start players are not treated as missed-cut selections.
+- **Library removal**: the trash action removes the tournament and its associated player rows from the database after confirmation.
